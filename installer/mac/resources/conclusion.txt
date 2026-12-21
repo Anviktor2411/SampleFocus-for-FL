@@ -1,0 +1,7 @@
+Done.
+
+In FL Studio: Options > Manage plugins > Find plugins. Then add SampleFocus for FL from the Channel Rack (+), or SampleFocus for FL FX in a Mixer slot.
+
+First time: click the gear in the plugin and paste your Sample Focus cookie.
+
+Downloaded samples go to Documents/Image-Line/FL Studio/Audio/SampleFocus_Imports.

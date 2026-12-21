@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=SampleFocus for FL
+Comment=Search, preview and download Sample Focus sounds
+Exec=@EXEC@
+Icon=audio-x-generic
+Terminal=false
+Categories=AudioVideo;Audio;

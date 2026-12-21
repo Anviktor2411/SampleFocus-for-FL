@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>SampleFocus for FL @VERSION@</title>
+    <welcome file="welcome.txt" mime-type="text/plain"/>
+    <conclusion file="conclusion.txt" mime-type="text/plain"/>
+    <options customize="allow" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_localSystem="true"/>
+    <choices-outline>
+        <line choice="vst3"/>
+        <line choice="au"/>
+        <line choice="app"/>
+    </choices-outline>
+    <choice id="vst3" title="VST3 plugins" description="Generator and effect, in /Library/Audio/Plug-Ins/VST3.">
+        <pkg-ref id="com.doesvic.samplefocusfl.vst3"/>
+    </choice>
+    <choice id="au" title="Audio Unit plugins" description="Same plugins as AU, in /Library/Audio/Plug-Ins/Components.">
+        <pkg-ref id="com.doesvic.samplefocusfl.au"/>
+    </choice>
+    <choice id="app" title="Standalone app" description="SampleFocus for FL in Applications, for browsing outside FL Studio.">
+        <pkg-ref id="com.doesvic.samplefocusfl.app"/>
+    </choice>
+    <pkg-ref id="com.doesvic.samplefocusfl.vst3" version="@VERSION@">vst3.pkg</pkg-ref>
+    <pkg-ref id="com.doesvic.samplefocusfl.au" version="@VERSION@">au.pkg</pkg-ref>
+    <pkg-ref id="com.doesvic.samplefocusfl.app" version="@VERSION@">app.pkg</pkg-ref>
+</installer-gui-script>

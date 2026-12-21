@@ -1,0 +1,11 @@
+SampleFocus for FL
+
+A plugin for FL Studio that searches Sample Focus, previews sounds and drops the ones you download straight into the Playlist or Channel Rack.
+
+This installs:
+- the VST3 and Audio Unit plugins (a generator for the Channel Rack and an effect for Mixer slots)
+- a standalone app in Applications
+
+Close FL Studio before you continue.
+
+Unofficial tool, not made by Sample Focus.

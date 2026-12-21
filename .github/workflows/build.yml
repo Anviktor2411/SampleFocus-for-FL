@@ -1,0 +1,159 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache JUCE
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: juce-8.0.15-${{ runner.os }}
+
+      - name: Configure
+        run: cmake -B build -A x64 -DSF_STANDALONE=ON
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Test
+        run: build\sf_tests_artefacts\Release\sf_tests.exe
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $out = "dist/SampleFocus for FL"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item -Recurse "build/SampleFocusForFL_artefacts/Release/VST3/SampleFocus for FL.vst3" $out
+          Copy-Item -Recurse "build/SampleFocusForFLFX_artefacts/Release/VST3/SampleFocus for FL FX.vst3" $out
+          Copy-Item "build/SampleFocusForFL_artefacts/Release/Standalone/SampleFocus for FL.exe" $out
+          Copy-Item install.ps1, install.cmd, README.md $out
+          Compress-Archive -Path "$out/*" -DestinationPath "dist/SampleFocus-for-FL-windows.zip"
+
+      - name: Installer
+        shell: pwsh
+        run: |
+          $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $nsis)) { choco install nsis -y --no-progress | Out-Null }
+          if (-not (Test-Path $nsis)) { $nsis = (Get-Command makensis -ErrorAction Stop).Source }
+          $ver = "1.0.0"
+          if ("${{ github.ref }}" -like "refs/tags/v*") { $ver = "${{ github.ref_name }}".Substring(1) }
+          & $nsis "/DVERSION=$ver" "/DSTAGE=$pwd\dist\SampleFocus for FL" "/DOUTDIR=$pwd\dist" installer\setup.nsi
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SampleFocus-for-FL-Setup
+          path: dist/SampleFocus-for-FL-Setup-*.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SampleFocus-for-FL-windows
+          path: dist/SampleFocus for FL
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/SampleFocus-for-FL-Setup-*.exe
+            dist/SampleFocus-for-FL-windows.zip
+
+  macos:
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache JUCE
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: juce-8.0.15-${{ runner.os }}
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DSF_STANDALONE=ON
+
+      - name: Build
+        run: cmake --build build --parallel 3
+
+      - name: Test
+        run: ./build/sf_tests_artefacts/Release/sf_tests
+
+      - name: Installer
+        run: |
+          ver=1.0.0
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then ver="${GITHUB_REF_NAME#v}"; fi
+          bash installer/mac/package.sh build "$ver" dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SampleFocus-for-FL-macOS
+          path: dist/*.pkg
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.pkg
+
+  linux:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libasound2-dev libx11-dev libxrandr-dev \
+            libxinerama-dev libxcursor-dev libxext-dev libfreetype-dev libfontconfig1-dev libcurl4-openssl-dev
+
+      - name: Cache JUCE
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: juce-8.0.15-${{ runner.os }}
+
+      - name: Configure
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSF_STANDALONE=ON
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: ./build/sf_tests_artefacts/Release/sf_tests
+
+      - name: Packages (.deb and .tar.gz)
+        run: |
+          ver=1.0.0
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then ver="${GITHUB_REF_NAME#v}"; fi
+          bash installer/linux/package.sh build "$ver" dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SampleFocus-for-FL-Linux
+          path: |
+            dist/*.deb
+            dist/*.tar.gz
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.deb
+            dist/*.tar.gz
