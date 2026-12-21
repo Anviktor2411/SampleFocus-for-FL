@@ -4,7 +4,6 @@
 
 Unicode true
 ManifestDPIAware true
-Target amd64-unicode
 SetCompressor /SOLID lzma
 
 !ifndef VERSION
@@ -114,6 +113,7 @@ Function .onInit
     StrCpy $Vst3Dir "$COMMONFILES64\VST3"
   ${EndIf}
   Call ScanFLStudio
+  SetRegView 64   ; the scan leaves the default view behind
 FunctionEnd
 
 Function un.onInit
