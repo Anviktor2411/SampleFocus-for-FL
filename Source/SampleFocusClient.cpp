@@ -1,4 +1,5 @@
 #include "SampleFocusClient.h"
+#include "Library.h"
 #include <regex>
 #include <cstring>
 
@@ -142,6 +143,20 @@ SampleFocusClient::Response SampleFocusClient::requestOnce (const juce::String& 
     res.status = in.getStatusCode();
     res.headers = in.getResponseHeaders();
 
+    {   // diagnostics: host + path only (no query, no cookies)
+        juce::String line;
+        line << method << " " << sfparse::hostOf (url) << sfparse::pathOf (url) << "  -> " << res.status
+             << "  type=" << res.contentType();
+        for (auto h : { "Server", "X-Cache", "CF-Ray", "CF-Mitigated", "Location" })
+        {
+            auto v = res.headers.getValue (h, {});
+            if (v.isNotEmpty())
+                line << "  " << juce::String (h).toLowerCase() << "=" << (juce::String (h) == "Location" ? sfparse::pathOf (v) : v);
+        }
+        line << (site ? "  [site, cookie " + juce::String (opts.cookie.isNotEmpty() ? "sent" : "none") + "]" : "  [cdn]");
+        library::logLine (line);
+    }
+
     if (res.status >= 300 && res.status < 400)
         return res;
 
@@ -258,7 +273,11 @@ SampleFocusClient::Response SampleFocusClient::request (juce::String method, juc
         if (r.status == 403)
         {
             failure = Failure::http;
-            r.error = "Sample Focus refused the request (403).";
+            auto host = sfparse::hostOf (r.url);
+            r.error = sfparse::sameSite (r.url, opts.baseUrl)
+                        ? "Sample Focus refused the request (403)."
+                        : host + " refused the request (403).";
+            library::logLine ("   403 body: " + r.body.toString().substring (0, 300).replaceCharacters ("\r\n\t", "   "));
         }
         return r;
     }

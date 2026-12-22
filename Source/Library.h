@@ -39,6 +39,11 @@ private:
 
 namespace library
 {
+    /** requests.log next to the settings file: what the plugin asked Sample Focus and what came back.
+        Never holds cookies. Kept small (last ~200 KB). */
+    juce::File logFile();
+    void logLine (const juce::String& line);
+
     /** Turns whatever the user pasted or exported into a Cookie header value for samplefocus.com:
         a raw header ("a=1; b=2", "Cookie: ..."), a Netscape cookies.txt, or a JSON export
         (array of {name, value, domain} or {"cookies": [...]}) from a browser extension.

@@ -42,7 +42,7 @@ SettingsOverlay::SettingsOverlay (SampleFocusProcessor& p) : proc (p)
     groupBy.addItem ("None", 3);
     addAndMakeVisible (groupBy);
 
-    for (auto* b : { &browse, &showCookie, &loadCookie, &checkLogin, &save, &cancel })
+    for (auto* b : { &browse, &showCookie, &loadCookie, &checkLogin, &showLog, &save, &cancel })
         addAndMakeVisible (b);
     addAndMakeVisible (convert);
     addAndMakeVisible (tempo);
@@ -95,6 +95,8 @@ SettingsOverlay::SettingsOverlay (SampleFocusProcessor& p) : proc (p)
                                                 juce::dontSendNotification);
                               });
     };
+    showLog.setTooltip ("requests.log: which addresses the plugin asked and what they answered. No cookies in it.");
+    showLog.onClick = [] { auto f = library::logFile(); if (! f.existsAsFile()) library::logLine ("log opened"); f.revealToUser(); };
     checkLogin.onClick = [this] { proc.applySettings (collect()); proc.checkLogin(); };
     save.onClick = [this] { proc.applySettings (collect()); close(); };
     cancel.onClick = [this] { close(); };
@@ -214,6 +216,8 @@ void SettingsOverlay::resized()
 
     auto footer = p.removeFromBottom (40).reduced (12, 8);
     checkLogin.setBounds (footer.removeFromLeft (96));
+    footer.removeFromLeft (6);
+    showLog.setBounds (footer.removeFromLeft (80));
     save.setBounds (footer.removeFromRight (76));
     footer.removeFromRight (6);
     cancel.setBounds (footer.removeFromRight (76));

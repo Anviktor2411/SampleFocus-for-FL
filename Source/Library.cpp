@@ -537,3 +537,22 @@ juce::String library::normaliseCookie (const juce::String& input, const juce::St
     }
     return join();
 }
+
+juce::File library::logFile()
+{
+    return settingsOptions().getDefaultFile().getSiblingFile ("requests.log");
+}
+
+void library::logLine (const juce::String& line)
+{
+    static juce::CriticalSection lock;
+    const juce::ScopedLock sl (lock);
+    auto f = logFile();
+    f.getParentDirectory().createDirectory();
+    if (f.getSize() > 400 * 1024)
+    {
+        auto keep = f.loadFileAsString();
+        f.replaceWithText (keep.substring (keep.length() - 200 * 1024).fromFirstOccurrenceOf ("\n", false, false));
+    }
+    f.appendText (juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H:%M:%S  ") + line + "\n", false, false, "\n");
+}

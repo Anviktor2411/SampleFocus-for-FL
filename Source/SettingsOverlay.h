@@ -29,7 +29,7 @@ private:
     juce::ComboBox groupBy;
     juce::ToggleButton convert { "Convert MP3 to WAV" }, tempo { "Write tempo into WAV loops" },
                        dragDownload { "Download when I drag a row that isn't downloaded yet (uses a credit)" };
-    juce::TextButton browse { "Browse" }, showCookie { "Show" }, loadCookie { "Load file" }, checkLogin { "Check login" },
+    juce::TextButton browse { "Browse" }, showCookie { "Show" }, loadCookie { "Load file" }, checkLogin { "Check login" }, showLog { "Show log" },
                      save { "Save" }, cancel { "Cancel" };
     IconButton closeButton { "Close", juce::Path() };
     std::unique_ptr<juce::FileChooser> chooser;
