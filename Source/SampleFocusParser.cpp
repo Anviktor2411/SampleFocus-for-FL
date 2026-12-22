@@ -261,7 +261,189 @@ static const HtmlNode* cardFor (const HtmlNode* anchor, const juce::String& base
     return node;
 }
 
+
+static juce::Array<SampleInfo> parseListingHtml (const HtmlDocument&, const juce::String&, const juce::String&);
+static SampleInfo parseSamplePageHtml (const HtmlDocument&, const juce::String&, const juce::String&);
+
+// Sample Focus renders its pages with React on Rails: the data for each component
+// sits in <script type="application/json" class="js-react-on-rails-component">.
+// Reading that is far more reliable than guessing from markup.
+static std::vector<juce::var> reactProps (const HtmlDocument& doc)
+{
+    std::vector<juce::var> out;
+    for (auto* sc : doc.findAll ("script"))
+    {
+        if (! sc->attr ("type").equalsIgnoreCase ("application/json"))
+            continue;
+        juce::String text;
+        for (auto& c : sc->children)
+            if (c->isText()) text << c->text;
+        text = text.trim();
+        if (! (text.startsWithChar ('{') || text.startsWithChar ('[')))
+            continue;
+        juce::var v;
+        if (juce::JSON::parse (text, v).wasOk())
+            out.push_back (v);
+    }
+    return out;
+}
+
+static void walkJson (const juce::var& v, const std::function<void (const juce::var&)>& fn, int depth = 0)
+{
+    if (depth > 12) return;
+    fn (v);
+    if (auto* arr = v.getArray())
+        for (auto& x : *arr) walkJson (x, fn, depth + 1);
+    else if (auto* o = v.getDynamicObject())
+        for (auto& p : o->getProperties()) walkJson (p.value, fn, depth + 1);
+}
+
+static juce::String jstr (const juce::var& o, const char* name)
+{
+    auto v = o.getProperty (name, {});
+    if (v.isVoid() || v.isUndefined()) return {};
+    auto s = v.toString().trim();
+    return s == "null" ? juce::String() : s;
+}
+
+static bool looksLikeSample (const juce::var& v)
+{
+    auto* o = v.getDynamicObject();
+    return o != nullptr && o->hasProperty ("slug") && o->hasProperty ("name")
+        && (o->hasProperty ("sample_mp3_url") || o->hasProperty ("sample_url"));
+}
+
+// "Categories" from the page's tag filter options, so a sample's tag list can name its category
+static juce::StringArray categoryNames (const std::vector<juce::var>& props)
+{
+    juce::StringArray cats;
+    for (auto& p : props)
+        walkJson (p, [&] (const juce::var& v)
+        {
+            if (jstr (v, "label") == "Categories")
+                if (auto* opts = v.getProperty ("options", {}).getArray())
+                    for (auto& o : *opts)
+                        cats.addIfNotAlreadyThere (jstr (o, "value").toLowerCase());
+        });
+    return cats;
+}
+
+static SampleInfo sampleFromJson (const juce::var& j, const juce::String& pageUrl, const juce::String& base,
+                                  const juce::StringArray& categories)
+{
+    SampleInfo s;
+    s.slug = jstr (j, "slug");
+    auto url = jstr (j, "sample_url");
+    s.url = canonical (url.isNotEmpty() ? resolve (pageUrl, url) : resolve (base + "/", "samples/" + s.slug));
+    s.title = jstr (j, "name").trim().trimCharactersAtEnd (" -").trim();
+    s.previewUrl = jstr (j, "sample_mp3_url");
+    s.bpm = jstr (j, "tempo").getDoubleValue();
+    s.duration = jstr (j, "duration").getDoubleValue();
+    if (s.duration <= 0) s.duration = jstr (j, "approximate_duration").getDoubleValue();
+
+    auto key = jstr (j, "key");
+    if (key.isNotEmpty())
+    {
+        auto mode = jstr (j, "mode").toLowerCase();
+        s.key = parseKey (key + (mode.isNotEmpty() ? " " + mode : juce::String()));
+        if (s.key.isEmpty()) s.key = key + (mode.isNotEmpty() ? " " + mode : juce::String());
+    }
+
+    s.author = jstr (j, "user_display_name");
+    if (s.author.isEmpty())
+    {
+        // user_display_name_truncated ends in "..." for long names, the slug may end in a UUID
+        auto shown = jstr (j, "user_display_name_truncated");
+        auto slugName = jstr (j, "user_slug");
+        static const std::regex uuid (R"(-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$)");
+        slugName = juce::String (std::regex_replace (slugName.toStdString(), uuid, ""));
+        s.author = shown.isNotEmpty() && ! shown.endsWith ("...") ? shown : slugName;
+    }
+    if (auto* user = j.getProperty ("user", {}).getDynamicObject())
+        if (s.author.isEmpty()) s.author = user->getProperty ("display_name").toString();
+
+    if (auto* tags = j.getProperty ("tag_list", {}).getArray())
+        for (auto& t : *tags) s.tags.addIfNotAlreadyThere (t.toString());
+    if (auto* tags = j.getProperty ("sample_tags", {}).getArray())
+        for (auto& t : *tags) s.tags.addIfNotAlreadyThere (jstr (t, "name"));
+    s.tags.removeEmptyStrings();
+
+    s.category = jstr (j, "category_name");
+    if (s.category.isEmpty())
+        if (auto* c = j.getProperty ("category", {}).getDynamicObject())
+            s.category = c->getProperty ("name").toString();
+    if (s.category.isEmpty())
+        for (auto& t : s.tags)
+            if (categories.contains (t.toLowerCase())) { s.category = t; break; }
+    return s;
+}
+
 juce::Array<SampleInfo> parseListing (const HtmlDocument& doc, const juce::String& pageUrl, const juce::String& base)
+{
+    auto props = reactProps (doc);
+    juce::Array<SampleInfo> results;
+    if (! props.empty())
+    {
+        auto cats = categoryNames (props);
+        juce::StringArray seen;
+        for (auto& p : props)
+        {
+            // The listing is the "samples" array; collection previews etc. are skipped
+            walkJson (p, [&] (const juce::var& v)
+            {
+                auto* o = v.getDynamicObject();
+                if (o == nullptr || ! o->hasProperty ("samples")) return;
+                if (auto* arr = o->getProperty ("samples").getArray())
+                    for (auto& item : *arr)
+                        if (looksLikeSample (item))
+                        {
+                            auto s = sampleFromJson (item, pageUrl, base, cats);
+                            if (s.slug.isNotEmpty() && ! seen.contains (s.slug))
+                            {
+                                seen.add (s.slug);
+                                results.add (s);
+                            }
+                        }
+            });
+        }
+    }
+    if (results.isEmpty())
+        results = parseListingHtml (doc, pageUrl, base);
+    return results;
+}
+
+SampleInfo parseSamplePage (const HtmlDocument& doc, const juce::String& pageUrl, const juce::String& base)
+{
+    auto s = parseSamplePageHtml (doc, pageUrl, base);
+    auto props = reactProps (doc);
+    if (props.empty() || s.slug.isEmpty())
+        return s;
+
+    auto cats = categoryNames (props);
+    juce::var match;
+    for (auto& p : props)
+        walkJson (p, [&] (const juce::var& v)
+        {
+            if (match.isVoid() && looksLikeSample (v) && jstr (v, "slug") == s.slug)
+                match = v;
+        });
+    if (match.isVoid())
+        return s;
+
+    auto j = sampleFromJson (match, pageUrl, base, cats);
+    // The JSON is the site's own data, so it wins over what was scraped from markup
+    if (j.title.isNotEmpty())      s.title = j.title;
+    if (j.bpm > 0)                 s.bpm = j.bpm;
+    if (j.key.isNotEmpty())        s.key = j.key;
+    if (j.duration > 0)            s.duration = j.duration;
+    if (j.author.isNotEmpty())     s.author = j.author;
+    if (j.category.isNotEmpty())   s.category = j.category;
+    if (j.previewUrl.isNotEmpty()) s.previewUrl = j.previewUrl;
+    if (! j.tags.isEmpty())        s.tags = j.tags;
+    return s;
+}
+
+static juce::Array<SampleInfo> parseListingHtml (const HtmlDocument& doc, const juce::String& pageUrl, const juce::String& base)
 {
     juce::StringArray order;
     std::map<juce::String, std::vector<const HtmlNode*>> anchors;
@@ -334,7 +516,7 @@ juce::Array<SampleInfo> parseListing (const HtmlDocument& doc, const juce::Strin
     return results;
 }
 
-SampleInfo parseSamplePage (const HtmlDocument& doc, const juce::String& pageUrl, const juce::String& base)
+static SampleInfo parseSamplePageHtml (const HtmlDocument& doc, const juce::String& pageUrl, const juce::String& base)
 {
     SampleInfo s;
     s.url = canonical (pageUrl);
@@ -508,6 +690,24 @@ int loginState (const HtmlDocument& doc)
 
 juce::String nextPageUrl (const HtmlDocument& doc, const juce::String& pageUrl)
 {
+    // React on Rails pages: {"pagyMetadata": {"next_url": "/samples?page=2&..."}}
+    for (auto& props : reactProps (doc))
+    {
+        juce::String found;
+        walkJson (props, [&] (const juce::var& v)
+        {
+            if (found.isEmpty())
+                if (auto* o = v.getDynamicObject())
+                    if (o->hasProperty ("pagyMetadata"))
+                    {
+                        auto next = o->getProperty ("pagyMetadata").getProperty ("next_url", {}).toString();
+                        if (next.isNotEmpty() && next != "null")
+                            found = resolve (pageUrl, next);
+                    }
+        });
+        if (found.isNotEmpty())
+            return found;
+    }
     for (auto* a : doc.findAll ("a"))
         if (a->attr ("rel").equalsIgnoreCase ("next") && a->attr ("href").isNotEmpty())
             return resolve (pageUrl, a->attr ("href"));

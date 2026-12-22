@@ -7,7 +7,7 @@ if (APPLE)
     endif()
 endif()
 
-project (SampleFocusForFL VERSION 1.0.1 LANGUAGES C CXX)
+project (SampleFocusForFL VERSION 1.0.2 LANGUAGES C CXX)
 
 set (CMAKE_CXX_STANDARD 17)
 set (CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -97,7 +97,7 @@ if (SF_TESTS)
     juce_add_console_app (sf_tests PRODUCT_NAME "sf_tests" NEEDS_CURL TRUE)
     target_sources (sf_tests PRIVATE Tests/Tests.cpp ${SF_CORE_SOURCES})
     target_include_directories (sf_tests PRIVATE Source)
-    target_compile_definitions (sf_tests PRIVATE ${SF_DEFINES})
+    target_compile_definitions (sf_tests PRIVATE ${SF_DEFINES} SF_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/Tests/fixtures")
     target_link_libraries (sf_tests
         PRIVATE
             juce::juce_core

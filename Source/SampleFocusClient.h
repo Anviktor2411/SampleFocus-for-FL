@@ -15,7 +15,7 @@ public:
         juce::String cookie;
         double minDelay = 4.0;
         double jitter = 2.0;
-        juce::StringArray searchTemplates { "{base}/search?search={q}", "{base}/samples?search={q}" };
+        juce::StringArray searchTemplates { "{base}/samples?search={q}", "{base}/search?search={q}" };
         juce::String downloadFallback { "{sample_url}/download" };
     };
 

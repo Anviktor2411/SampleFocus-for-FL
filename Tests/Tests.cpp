@@ -37,6 +37,29 @@ static const char* sampleHtml = R"(<!doctype html><html><head><meta name="csrf-t
 
 static void unitTests()
 {
+   #ifdef SF_FIXTURES
+    {   // real search page layout (React on Rails JSON), trimmed
+        HtmlDocument doc (juce::File (SF_FIXTURES).getChildFile ("search-react.html").loadFileAsString());
+        auto list = sfparse::parseListing (doc, "https://samplefocus.com/samples?search=DNB", "https://samplefocus.com");
+        CHECK_EQ (list.size(), 4);
+        if (list.size() == 4)
+        {
+            CHECK_EQ (list[0].slug, juce::String ("light-dnb-drums"));
+            CHECK_EQ (list[0].title, juce::String ("Light DnB Drums"));
+            CHECK_EQ (list[0].url, juce::String ("https://samplefocus.com/samples/light-dnb-drums"));
+            CHECK_EQ (list[0].bpmText(), juce::String ("174"));
+            CHECK_EQ (list[0].key, juce::String());
+            CHECK_EQ (list[0].category, juce::String ("breakbeat"));
+            CHECK (list[0].previewUrl.startsWith ("https://d9olupt5igjta.cloudfront.net/"));
+            CHECK (list[0].duration > 11.0 && list[0].duration < 11.1);
+            CHECK_EQ (list[3].keyShort(), juce::String ("Gmin"));
+            CHECK_EQ (list[3].title, juce::String ("Liquid DnB Drums"));
+        }
+        CHECK_EQ (sfparse::nextPageUrl (doc, "https://samplefocus.com/samples?search=DNB"),
+                  juce::String ("https://samplefocus.com/samples?page=2&search=DNB&search_id=231911046"));
+    }
+   #endif
+
     const juce::String base = "https://samplefocus.com";
 
     CHECK_EQ (sfparse::parseKey ("F# minor"), juce::String ("F# minor"));
@@ -225,6 +248,17 @@ int main (int argc, char* argv[])
 
     if (args[0] == "--e2e")
         return e2e (args[1], juce::File (args[2]), args[3]) > 0 ? 0 : 1;
+
+    if (args[0] == "--listing")   // sf_tests --listing saved-page.html
+    {
+        HtmlDocument doc (juce::File (args[1]).loadFileAsString());
+        auto list = sfparse::parseListing (doc, "https://samplefocus.com/samples?search=x", "https://samplefocus.com");
+        for (auto& s : list)
+            std::cout << s.slug << " | " << s.title << " | " << s.bpmText() << " | " << s.keyShort() << " | "
+                      << s.duration << "s | " << s.category << " | " << s.author << " | " << s.tags.size() << " tags" << std::endl;
+        std::cout << list.size() << " samples, next: " << sfparse::nextPageUrl (doc, "https://samplefocus.com/samples?search=x") << std::endl;
+        return list.isEmpty() ? 1 : 0;
+    }
 
     if (args[0] == "--mp3")
     {
