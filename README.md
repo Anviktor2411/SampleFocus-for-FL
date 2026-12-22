@@ -44,7 +44,7 @@ Download **SampleFocus-for-FL-Linux**, then either
 
 Windows without the installer: download **SampleFocus-for-FL-windows** and run `install.cmd`.
 
-To make a proper release with download links: tag a commit `v1.0.0` and push the tag. The Windows installer, the Mac .pkg and the Linux packages show up under Releases.
+To make a release with download links: set the version in `CMakeLists.txt` (`project (SampleFocusForFL VERSION ...)`) and push to the `release` branch (or push a `v1.2.3` tag). The Windows installer, the Mac .pkg and the Linux packages show up under Releases.
 
 ## Using it
 

@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, release]   # pushing to "release" publishes a GitHub release
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -47,7 +47,7 @@ jobs:
           $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
           if (-not (Test-Path $nsis)) { choco install nsis -y --no-progress | Out-Null }
           if (-not (Test-Path $nsis)) { $nsis = (Get-Command makensis -ErrorAction Stop).Source }
-          $ver = "1.0.0"
+          $ver = (Select-String -Path CMakeLists.txt -Pattern 'project \(SampleFocusForFL VERSION ([0-9.]+)').Matches[0].Groups[1].Value
           if ("${{ github.ref }}" -like "refs/tags/v*") { $ver = "${{ github.ref_name }}".Substring(1) }
           & $nsis "/DVERSION=$ver" "/DSTAGE=$pwd\dist\SampleFocus for FL" "/DOUTDIR=$pwd\dist" installer\setup.nsi
           if ($LASTEXITCODE -ne 0) { exit 1 }
@@ -62,13 +62,6 @@ jobs:
           name: SampleFocus-for-FL-windows
           path: dist/SampleFocus for FL
 
-      - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            dist/SampleFocus-for-FL-Setup-*.exe
-            dist/SampleFocus-for-FL-windows.zip
 
   macos:
     runs-on: macos-latest
@@ -94,7 +87,7 @@ jobs:
 
       - name: Installer
         run: |
-          ver=1.0.0
+          ver=$(sed -nE 's/^project \(SampleFocusForFL VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then ver="${GITHUB_REF_NAME#v}"; fi
           bash installer/mac/package.sh build "$ver" dist
 
@@ -103,11 +96,6 @@ jobs:
           name: SampleFocus-for-FL-macOS
           path: dist/*.pkg
 
-      - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/*.pkg
 
   linux:
     runs-on: ubuntu-22.04
@@ -139,7 +127,7 @@ jobs:
 
       - name: Packages (.deb and .tar.gz)
         run: |
-          ver=1.0.0
+          ver=$(sed -nE 's/^project \(SampleFocusForFL VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then ver="${GITHUB_REF_NAME#v}"; fi
           bash installer/linux/package.sh build "$ver" dist
 
@@ -150,10 +138,46 @@ jobs:
             dist/*.deb
             dist/*.tar.gz
 
-      - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+  release:
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/release'
+    needs: [windows, macos, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: v
+        run: |
+          ver=$(sed -nE 's/^project \(SampleFocusForFL VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then ver="${GITHUB_REF_NAME#v}"; fi
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v4
         with:
-          files: |
-            dist/*.deb
-            dist/*.tar.gz
+          path: artifacts
+
+      - name: Collect files
+        run: |
+          mkdir upload
+          cp artifacts/SampleFocus-for-FL-Setup/*.exe upload/
+          cp artifacts/SampleFocus-for-FL-macOS/*.pkg upload/
+          cp artifacts/SampleFocus-for-FL-Linux/* upload/
+          (cd artifacts/SampleFocus-for-FL-windows && zip -qr "../../upload/SampleFocus-for-FL-${{ steps.v.outputs.version }}-windows-plugins.zip" .)
+          ls -la upload
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.v.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: SampleFocus for FL ${{ steps.v.outputs.version }}
+          body: |
+            **Windows:** `SampleFocus-for-FL-Setup-${{ steps.v.outputs.version }}.exe` (not code-signed: More info > Run anyway)
+            **macOS:** `SampleFocus-for-FL-${{ steps.v.outputs.version }}.pkg`, Apple Silicon + Intel (not notarized: right-click > Open)
+            **Linux:** `.deb` for Debian/Ubuntu, or the `.tar.gz` with `install.sh`
+            Plugins only, no installer: the `windows-plugins.zip`
+
+            After installing: FL Studio > Options > Manage plugins > Find installed plugins.
+          files: upload/*
+
