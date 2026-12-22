@@ -39,6 +39,12 @@ private:
 
 namespace library
 {
+    /** Turns whatever the user pasted or exported into a Cookie header value for samplefocus.com:
+        a raw header ("a=1; b=2", "Cookie: ..."), a Netscape cookies.txt, or a JSON export
+        (array of {name, value, domain} or {"cookies": [...]}) from a browser extension.
+        Cookies for other sites are dropped. Returns an empty string when nothing usable is found. */
+    juce::String normaliseCookie (const juce::String& input, const juce::String& siteHost = "samplefocus.com");
+
     juce::String safeName (const juce::String& text, int maxLength = 100);
     juce::String buildFileName (const SampleInfo& info, const juce::String& nameTemplate);
     juce::File uniqueFile (const juce::File& folder, const juce::String& stem, const juce::String& ext);

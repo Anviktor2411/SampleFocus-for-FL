@@ -429,3 +429,111 @@ std::unique_ptr<juce::AudioBuffer<float>> loadForPreview (const juce::File& f, d
     return buf;
 }
 }
+
+namespace
+{
+    bool domainMatches (juce::String domain, const juce::String& site)
+    {
+        domain = domain.trim().trimCharactersAtStart (".").toLowerCase();
+        if (domain.startsWith ("#httponly_"))
+            domain = domain.substring (10).trimCharactersAtStart (".");
+        return domain.isEmpty() || domain == site || domain.endsWith ("." + site) || site.endsWith ("." + domain);
+    }
+
+    void addPair (juce::StringArray& names, juce::StringArray& values, const juce::String& n, const juce::String& v)
+    {
+        auto name = n.trim();
+        if (name.isEmpty() || name.containsAnyOf (";=, \t\r\n"))
+            return;
+        auto value = v.trim().removeCharacters ("\r\n;");
+        auto i = names.indexOf (name);
+        if (i >= 0) values.set (i, value);
+        else { names.add (name); values.add (value); }
+    }
+
+    void addJsonCookies (const juce::var& v, const juce::String& site, juce::StringArray& names, juce::StringArray& values)
+    {
+        if (auto* arr = v.getArray())
+        {
+            for (auto& item : *arr)
+                addJsonCookies (item, site, names, values);
+            return;
+        }
+        if (auto* obj = v.getDynamicObject())
+        {
+            if (obj->hasProperty ("cookies"))
+            {
+                addJsonCookies (obj->getProperty ("cookies"), site, names, values);
+                return;
+            }
+            if (obj->hasProperty ("name") && obj->hasProperty ("value"))
+            {
+                auto domain = obj->getProperty ("domain").toString();
+                if (domain.isEmpty()) domain = obj->getProperty ("host").toString();
+                if (domainMatches (domain, site))
+                    addPair (names, values, obj->getProperty ("name").toString(), obj->getProperty ("value").toString());
+            }
+        }
+    }
+}
+
+juce::String library::normaliseCookie (const juce::String& input, const juce::String& siteHost)
+{
+    auto text = input.trim().trimCharactersAtStart ("\"'").trimCharactersAtEnd ("\"'").trim();
+    if (text.isEmpty())
+        return {};
+
+    const auto site = siteHost.toLowerCase().trimCharactersAtStart (".").replace ("www.", "");
+    juce::StringArray names, values;
+    auto join = [&]
+    {
+        juce::StringArray parts;
+        for (int i = 0; i < names.size(); ++i)
+            parts.add (names[i] + "=" + values[i]);
+        return parts.joinIntoString ("; ");
+    };
+
+    // JSON export from a browser extension
+    if (text.startsWithChar ('[') || text.startsWithChar ('{'))
+    {
+        juce::var parsed;
+        if (juce::JSON::parse (text, parsed).wasOk())
+        {
+            addJsonCookies (parsed, site, names, values);
+            return join();
+        }
+    }
+
+    // Netscape cookies.txt: domain, flag, path, secure, expiry, name, value (tab separated)
+    auto lines = juce::StringArray::fromLines (text);
+    bool netscape = text.contains ("Netscape HTTP Cookie File");
+    for (auto& l : lines)
+        if (juce::StringArray::fromTokens (l, "\t", "").size() >= 7)
+            netscape = true;
+    if (netscape)
+    {
+        for (auto& l : lines)
+        {
+            auto line = l.trim();
+            if (line.isEmpty() || (line.startsWithChar ('#') && ! line.startsWithIgnoreCase ("#HttpOnly_")))
+                continue;
+            auto f = juce::StringArray::fromTokens (l.trimCharactersAtEnd ("\r"), "\t", "");
+            if (f.size() >= 7 && domainMatches (f[0], site))
+                addPair (names, values, f[5], f[6]);
+        }
+        return join();
+    }
+
+    // Plain header value, maybe with "Cookie:" in front, maybe across several lines
+    for (auto& l : lines)
+    {
+        auto line = l.trim();
+        if (line.startsWithIgnoreCase ("cookie:"))
+            line = line.substring (7).trim();
+        for (auto& part : juce::StringArray::fromTokens (line, ";", ""))
+            if (part.containsChar ('='))
+                addPair (names, values, part.upToFirstOccurrenceOf ("=", false, false),
+                         part.fromFirstOccurrenceOf ("=", false, false));
+    }
+    return join();
+}

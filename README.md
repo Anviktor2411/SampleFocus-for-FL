@@ -62,7 +62,7 @@ To make a release with download links: set the version in `CMakeLists.txt` (`pro
 - Settings has "Download when I drag a row that isn't downloaded yet". With it on you can drag a new sample straight away: keep holding the mouse, it downloads (one credit) and then the drag into FL continues.
 - Drag a Sample Focus link from your browser's address bar onto the plugin to open it.
 
-First time: Settings (gear) > Cookie. Log in on samplefocus.com in your browser, press F12, open Network and reload. Click the first samplefocus.com request and copy the value of `cookie` under Request Headers. That value is your login, keep it to yourself. It's saved only on your computer, in `%APPDATA%\SampleFocus for FL`. Check login tells you if it works.
+First time: Settings (gear) > Cookie. Log in on samplefocus.com in your browser. Easiest: with a cookie export extension, pick Current Site > Download and press Load file in the plugin (or Copy and paste it into the field). JSON exports, cookies.txt and a plain `name=value; ...` header all work, and cookies for other sites are ignored. Without an extension: F12 > Network, reload, click the first samplefocus.com request and copy `cookie` under Request Headers. That value is your login, keep it to yourself. It's saved only on your computer, in `%APPDATA%\SampleFocus for FL`. Check login tells you if it works.
 
 ## What happens to a download
 

@@ -19,8 +19,8 @@ SettingsOverlay::SettingsOverlay (SampleFocusProcessor& p) : proc (p)
     label (nameLabel, "File names");
     label (cookieLabel, "Cookie");
 
-    help.setText ("Log in on samplefocus.com, press F12, open Network and reload. Click the first samplefocus.com request "
-                  "and copy the cookie value under Request Headers. Stored only on this computer.",
+    help.setText ("Log in on samplefocus.com. With a cookie export extension: Current Site > Download, then Load file "
+                  "(or Copy and paste here). JSON, cookies.txt and plain values all work. Stored only on this computer.",
                   juce::dontSendNotification);
     help.setFont (Theme::ui (11.0f));
     help.setColour (juce::Label::textColourId, colours::faint);
@@ -42,7 +42,7 @@ SettingsOverlay::SettingsOverlay (SampleFocusProcessor& p) : proc (p)
     groupBy.addItem ("None", 3);
     addAndMakeVisible (groupBy);
 
-    for (auto* b : { &browse, &showCookie, &checkLogin, &save, &cancel })
+    for (auto* b : { &browse, &showCookie, &loadCookie, &checkLogin, &save, &cancel })
         addAndMakeVisible (b);
     addAndMakeVisible (convert);
     addAndMakeVisible (tempo);
@@ -68,6 +68,32 @@ SettingsOverlay::SettingsOverlay (SampleFocusProcessor& p) : proc (p)
         cookie.setPasswordCharacter (showCookie.getToggleState() ? 0 : (juce::juce_wchar) 0x2022);
         cookie.setText (cookie.getText(), false);
         showCookie.setButtonText (showCookie.getToggleState() ? "Hide" : "Show");
+    };
+    loadCookie.setTooltip ("Pick the file your cookie extension saved (.json or .txt)");
+    loadCookie.onClick = [this]
+    {
+        chooser = std::make_unique<juce::FileChooser> ("Cookie file from your browser extension",
+                                                       juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Downloads"),
+                                                       "*.json;*.txt;*.cookies");
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                              [this] (const juce::FileChooser& fc)
+                              {
+                                  auto f = fc.getResult();
+                                  if (! f.existsAsFile())
+                                      return;
+                                  auto value = library::normaliseCookie (f.loadFileAsString());
+                                  if (value.isEmpty())
+                                  {
+                                      help.setText ("No samplefocus.com cookies in " + f.getFileName()
+                                                    + ". Export them while you're on samplefocus.com (Current Site).",
+                                                    juce::dontSendNotification);
+                                      return;
+                                  }
+                                  cookie.setText (value, false);
+                                  help.setText ("Loaded " + juce::String (juce::StringArray::fromTokens (value, ";", "").size())
+                                                + " cookies from " + f.getFileName() + ". You can delete that file now.",
+                                                juce::dontSendNotification);
+                              });
     };
     checkLogin.onClick = [this] { proc.applySettings (collect()); proc.checkLogin(); };
     save.onClick = [this] { proc.applySettings (collect()); close(); };
@@ -109,9 +135,7 @@ Settings SettingsOverlay::collect() const
     Settings s = proc.settings();
     auto path = folder.getText().trim();
     s.folder = juce::File::isAbsolutePath (path) ? juce::File (path) : Settings::defaultFolder();
-    s.cookie = cookie.getText().trim().trimCharactersAtStart ("\"'").trimCharactersAtEnd ("\"'");
-    if (s.cookie.startsWithIgnoreCase ("cookie:"))
-        s.cookie = s.cookie.substring (7).trim();
+    s.cookie = library::normaliseCookie (cookie.getText());
     s.nameTemplate = nameTemplate.getText().trim().isNotEmpty() ? nameTemplate.getText().trim() : Settings().nameTemplate;
     s.convertToWav = convert.getToggleState();
     s.tempoTag = tempo.getToggleState();
@@ -181,7 +205,9 @@ void SettingsOverlay::resized()
 
     y = body.getY() + 174;
     auto c = row (cookieLabel);
-    showCookie.setBounds (c.removeFromRight (70));
+    loadCookie.setBounds (c.removeFromRight (76));
+    c.removeFromRight (4);
+    showCookie.setBounds (c.removeFromRight (56));
     c.removeFromRight (4);
     cookie.setBounds (c);
     help.setBounds (body.getX() + labelW - 3, y - 4, body.getWidth() - labelW, 30);

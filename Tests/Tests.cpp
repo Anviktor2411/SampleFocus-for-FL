@@ -116,6 +116,19 @@ static void unitTests()
         s.bpm = 0;
         CHECK_EQ (library::buildFileName (s, "{title} - {bpm}BPM - {key}"), juce::String ("Minimal Kick - Hit - Fmin"));
         CHECK_EQ (library::safeName ("CON"), juce::String ("CON_"));
+        CHECK_EQ (library::normaliseCookie ("Cookie: _sf_session=abc; remember=1"), juce::String ("_sf_session=abc; remember=1"));
+        CHECK_EQ (library::normaliseCookie ("[{\"domain\":\".samplefocus.com\",\"name\":\"_sf_session\",\"value\":\"x%3D\"},"
+                                            "{\"domain\":\".google.com\",\"name\":\"NID\",\"value\":\"no\"},"
+                                            "{\"domain\":\"samplefocus.com\",\"name\":\"cf_clearance\",\"value\":\"y\"}]"),
+                  juce::String ("_sf_session=x%3D; cf_clearance=y"));
+        CHECK_EQ (library::normaliseCookie ("# Netscape HTTP Cookie File\n"
+                                            "#HttpOnly_.samplefocus.com\tTRUE\t/\tTRUE\t1999999999\t_sf_session\tabc\n"
+                                            ".youtube.com\tTRUE\t/\tTRUE\t1999999999\tYSC\tno\n"
+                                            "samplefocus.com\tFALSE\t/\tFALSE\t0\tlang\ten\n"),
+                  juce::String ("_sf_session=abc; lang=en"));
+        CHECK_EQ (library::normaliseCookie ("{\"url\":\"https://samplefocus.com\",\"cookies\":[{\"name\":\"a\",\"value\":\"1\"}]}"),
+                  juce::String ("a=1"));
+        CHECK_EQ (library::normaliseCookie ("[{\"domain\":\".google.com\",\"name\":\"NID\",\"value\":\"no\"}]"), juce::String());
         CHECK_EQ (library::safeName ("  dots... "), juce::String ("dots"));
 
         SampleInfo loop; loop.bpm = 123; loop.tags = { "Drums" };
